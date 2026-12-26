@@ -1,0 +1,19 @@
+{
+  "name": "rolling-start-workspace",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "game"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=rolling-start",
+    "build": "npm run build --workspace=rolling-start",
+    "preview": "npm run preview --workspace=rolling-start",
+    "lint": "npm run lint --workspace=rolling-start",
+    "test": "npm run test --workspace=rolling-start",
+    "deploy:cf": "npm run build && npx wrangler pages deploy game/dist"
+  },
+  "dependencies": {
+    "peerjs": "^1.5.5"
+  }
+}

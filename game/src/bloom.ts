@@ -1,5 +1,6 @@
 import * as T from 'three';
 import type {StockCarVisual} from './carMesh';
+import {activeQuality} from './quality';
 
 // Project luminous strips into soft capsules. One additive batch per light set,
 // depth-tested against the race scene, with no full-resolution blur pass.
@@ -60,6 +61,11 @@ function halos(capacity:number){
 }
 
 export function courseBloom(lights:T.InstancedMesh){
+  if(!activeQuality().bloom){
+    const empty=halos(1);
+    empty.flush();
+    return empty.mesh;
+  }
   const batch=halos(lights.count*4);
   const m=new T.Matrix4(),c=new T.Color(),a=new T.Vector3(),b=new T.Vector3();
   for(let i=0;i<lights.count;i++){

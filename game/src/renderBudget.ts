@@ -8,28 +8,41 @@ export class RenderBudget {
   private stable = 0;
   private scale = 1;
   private ceiling = 1;
-  resize(w:number, h:number, dpr:number, touch=false) {
-    // Keep phone sharpness, cap high-DPI tablets at a 1080p workload.
-    const pixels=touch ? 1920*1080 : 2560*1440;
-    this.ceiling = Math.min(dpr, 2, Math.sqrt(pixels/(w*h)));
+  private pixelCap = 1280 * 720;
+  private maxDpr = 1.25;
+  private minScale = 0.5;
+  configure(pixelCap: number, maxDpr: number, minScale: number) {
+    this.pixelCap = pixelCap;
+    this.maxDpr = maxDpr;
+    this.minScale = minScale;
+    this.scale = 1;
     this.samples = this.misses = this.time = this.stable = 0;
-    return this.ceiling*this.scale;
+  }
+  resize(w:number, h:number, dpr:number, touch=false) {
+    // Keep phone sharpness, cap desktop/Chromebook fillrate to the active budget.
+    const pixels = touch ? Math.min(this.pixelCap, 1920 * 1080) : this.pixelCap;
+    this.ceiling = Math.min(dpr, this.maxDpr, Math.sqrt(pixels / (w * h)));
+    this.samples = this.misses = this.time = this.stable = 0;
+    return this.ceiling * this.scale;
   }
   sample(dt:number) {
     if (dt <= 0 || dt >= .1) return;
     this.time += dt;
     this.samples++;
     if (dt > .021) this.misses++;
-    if (this.time < 1.5) return;
-    const mean = this.time/this.samples;
-    const slow = mean > .0178 || (mean > .0169 && this.misses > .04*this.samples);
-    this.stable = !slow && mean < .017 && this.misses <= 1 ? this.stable+1 : 0;
+    const meanSoFar = this.time / this.samples;
+    const window = meanSoFar > .025 ? .75 : 1.5;
+    if (this.time < window) return;
+    const mean = this.time / this.samples;
+    const slow = mean > .0185 || (mean > .0172 && this.misses > .05 * this.samples);
+    this.stable = !slow && mean < .017 && this.misses <= 1 ? this.stable + 1 : 0;
     this.time = this.samples = this.misses = 0;
-    const next = slow ? Math.max(.55,this.scale-.12) :
-      this.stable >= 6 ? Math.min(1,this.scale+.06) : this.scale;
+    const drop = mean > .03 ? .18 : .12;
+    const next = slow ? Math.max(this.minScale, this.scale - drop) :
+      this.stable >= 6 ? Math.min(1, this.scale + .06) : this.scale;
     if (next === this.scale) return;
     this.stable = 0;
     this.scale = next;
-    return next*this.ceiling;
+    return next * this.ceiling;
   }
 }

@@ -44,7 +44,9 @@ export class PitMenu {
     private chime: (kind: 'move' | 'select') => void,
     changeSection:()=>void,
     courses:readonly {id:string,name:string}[],
-    private ghostEnabled:()=>boolean, toggleGhost:()=>void
+    private ghostEnabled:()=>boolean, toggleGhost:()=>void,
+    private graphicsLabel:()=>string = () => 'Auto',
+    private cycleGraphics:(dir:number)=>void = () => {}
   ) {
     this.panel.className='pit-menu';
     this.panel.setAttribute('aria-labelledby','pit-heading');
@@ -66,6 +68,7 @@ export class PitMenu {
           <button>Camera shake <b></b></button>
           <button>Fullscreen <b></b></button>
           <button>Race HUD <b></b></button>
+          <button>Graphics <b></b></button>
           <button>Back ${actionKey('back')}</button>
         </div>
         <div class="pit-actions" data-page="credits" hidden>${booklet(courses)}<button>Back ${actionKey('back')}</button></div>
@@ -146,7 +149,8 @@ export class PitMenu {
     this.settings[7].onclick=()=>void this.toggleFullscreen();
     if(document.fullscreenEnabled)document.addEventListener('fullscreenchange',()=>this.labels());
     this.settings[8].onclick=()=>this.toggleHud();
-    this.settings[9].onclick=()=>this.goBack();
+    this.settings[9].onclick=()=>{this.cycleGraphics(1);this.labels()};
+    this.settings[10].onclick=()=>this.goBack();
     this.panel.querySelector<HTMLButtonElement>('[data-page="credits"] button')!.onclick=()=>this.goBack();
     this.panel.querySelector<HTMLButtonElement>('[data-page="updates"] button')!.onclick=()=>this.goBack();
     this.panel.oncancel=e=>{e.preventDefault();this.back()};
@@ -249,6 +253,7 @@ export class PitMenu {
         this.chime('move');
       }else if(i===5)this.settings[i].click();
       else if(i===6)this.changeShake(horizontal);
+      else if(this.actions[i]===this.settings[9]){this.cycleGraphics(horizontal);this.labels()}
       else if(this.actions[i]===this.settings[7]||this.actions[i]===this.settings[8])this.actions[i].click();
     }else if(direction){
       this.chime('move');
@@ -274,6 +279,7 @@ export class PitMenu {
     this.settings[6].querySelector('b')!.textContent=['Full','Reduced','Off'][this.shake];
     this.settings[7].querySelector('b')!.textContent=document.fullscreenElement?'On':'Off';
     this.settings[8].querySelector('b')!.textContent=this.hudHidden?'Off':'On';
+    this.settings[9].querySelector('b')!.textContent=this.graphicsLabel();
   }
   updates(){this.show(true);this.pageTo('updates')}
   credits(){this.show(true);this.pageTo('credits')}

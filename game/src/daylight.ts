@@ -10,20 +10,74 @@ export class Daylight {
   private readonly up = new THREE.Vector3().crossVectors(this.axis,this.right);
   private readonly centre = new THREE.Vector3();
   private readonly span = 148;
+  private readonly renderer: THREE.WebGLRenderer;
+  private shadowMode: 'off' | 'low' | 'high' = 'high';
+  private shadowFrame = 0;
 
-  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, circuit: THREE.Group, cars: THREE.Group[]) {
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, circuit: THREE.Group, cars: THREE.Group[], mode: 'off' | 'low' | 'high' = 'high') {
+    this.renderer = renderer;
     const sun = this.sun, dim = this.span / 2;
-    sun.castShadow = true;
-    sun.shadow.mapSize.setScalar(renderer.capabilities.maxTextureSize >= 2048 ? 2048 : 1024);
     Object.assign(sun.shadow.camera,{left:-dim, right:dim, top:dim, bottom:-dim, near:15, far:390});
     sun.shadow.camera.updateProjectionMatrix();
     sun.shadow.normalBias = .025;
     sun.shadow.bias = -.00012;
     sun.shadow.intensity = .95;
     scene.add(sun, sun.target, this.fill);
+    this.setQuality(mode);
     this.prepare(circuit,cars);
+  }
+
+  setQuality(mode: 'off' | 'low' | 'high', root?: THREE.Object3D) {
+    const typeChanged = (this.shadowMode === 'low') !== (mode === 'low')
+      || (this.shadowMode === 'off') !== (mode === 'off');
+    this.shadowMode = mode;
+    const r = this.renderer;
+    const sun = this.sun;
+    if (mode === 'off') {
+      r.shadowMap.enabled = false;
+      r.shadowMap.autoUpdate = false;
+      sun.castShadow = false;
+      if (sun.shadow.map) {
+        sun.shadow.map.dispose();
+        sun.shadow.map = null;
+      }
+    } else if (mode === 'low') {
+      r.shadowMap.enabled = true;
+      r.shadowMap.type = THREE.BasicShadowMap;
+      r.shadowMap.autoUpdate = false;
+      sun.castShadow = true;
+      const target = 1024;
+      if (sun.shadow.mapSize.x !== target) {
+        sun.shadow.mapSize.setScalar(target);
+        if (sun.shadow.map) {
+          sun.shadow.map.dispose();
+          sun.shadow.map = null;
+        }
+      }
+      r.shadowMap.needsUpdate = true;
+    } else {
+      r.shadowMap.enabled = true;
+      r.shadowMap.type = THREE.PCFSoftShadowMap;
+      r.shadowMap.autoUpdate = true;
+      sun.castShadow = true;
+      const target = r.capabilities.maxTextureSize >= 2048 ? 2048 : 1024;
+      if (sun.shadow.mapSize.x !== target) {
+        sun.shadow.mapSize.setScalar(target);
+        if (sun.shadow.map) {
+          sun.shadow.map.dispose();
+          sun.shadow.map = null;
+        }
+      }
+      r.shadowMap.needsUpdate = true;
+    }
+    this.shadowFrame = 0;
+    if (typeChanged && root) {
+      root.traverse(obj => {
+        if (!(obj instanceof THREE.Mesh)) return;
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) m.needsUpdate = true;
+      });
+    }
   }
 
   prepare(circuit: THREE.Group, cars: THREE.Group[] = []) {
@@ -108,6 +162,7 @@ export class Daylight {
   // Test the same snapped light-space bounds as the shadow camera.
   private readonly offset = new THREE.Vector3();
   covers(position: THREE.Vector3, radius: number) {
+    if (this.shadowMode === 'off') return false;
     const delta = this.offset.subVectors(position, this.centre);
     const edge = this.span / 2 + radius;
     const depth = 210 - delta.dot(this.axis);
@@ -117,6 +172,11 @@ export class Daylight {
 
   follow(position: THREE.Vector3, tangent: THREE.Vector3) {
     const p = this.centre.copy(position).addScaledVector(tangent, 38);
+    if (this.shadowMode === 'off') {
+      this.sun.target.position.copy(p);
+      this.sun.position.copy(p).addScaledVector(this.axis,210);
+      return;
+    }
     const texel = this.span / this.sun.shadow.mapSize.x;
     for(const axis of [this.right,this.up]) {
       const d = p.dot(axis);
@@ -124,5 +184,8 @@ export class Daylight {
     }
     this.sun.target.position.copy(p);
     this.sun.position.copy(p).addScaledVector(this.axis,210);
+    if (this.shadowMode === 'low' && (this.shadowFrame++ & 1) === 0) {
+      this.renderer.shadowMap.needsUpdate = true;
+    }
   }
 }

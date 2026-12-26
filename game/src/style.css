@@ -767,7 +767,7 @@ body:has(.pit-menu[open]) #airflow i { animation-play-state:paused; }
   display:grid;grid-template-rows:auto minmax(0,1fr) auto;
   height:min(max(32em,428px),94dvh);overflow:hidden;
 }
-.pit-menu::backdrop {background:#01091c9c;backdrop-filter:blur(5px)}
+.pit-menu::backdrop {background:#01091cc4}
 .pit-menu header,.pit-menu footer {display:flex;align-items:center;gap:1em;padding:1em 1.55em}
 .pit-menu header {background:linear-gradient(105deg,#1d4b9b,transparent),repeating-linear-gradient(115deg,#153065 0 12px,#102652 12px 23px);border-bottom:1px solid #7bb7fc40}
 .pit-menu h2,.liner h3 {font:italic 900 2.2em/1.12 var(--display);text-transform:uppercase;letter-spacing:.035em;text-shadow:0 3px 0 #061633}

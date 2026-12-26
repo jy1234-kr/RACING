@@ -1,4 +1,5 @@
 import {mark} from './courseMarks';
+import { activeQuality } from './quality';
 import { brands, sponsorBoard } from './sponsors';
 import * as THREE from 'three';
 
@@ -19,7 +20,7 @@ export function surface(canvas: HTMLCanvasElement, anisotropy = 4, wrap = true) 
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
   if (wrap) map.wrapS = map.wrapT = THREE.RepeatWrapping;
-  map.anisotropy = anisotropy;
+  map.anisotropy = Math.min(anisotropy, activeQuality().anisotropy);
   return map;
 }
 
@@ -91,7 +92,8 @@ function paintRacingLine(highland = false): THREE.CanvasTexture {
 export function createRoadTexture(highland = false, canyon = false, coast = false, harbour = false): THREE.CanvasTexture {
   // Keep the authored 1024-unit marking grid. Only the coast bakes a
   // finer layer of aggregate under it, without an extra shader lookup.
-  const scale=coast?2:1,size=1024*scale;
+  const highRoad = coast && activeQuality().roadScale > 1;
+  const scale = highRoad ? 2 : 1, size = 1024 * scale;
   const [canvas, ctx] = makeCanvas(size,size);
   const random = seededRandom(7487);
   const pixels = ctx.createImageData(size,size);
@@ -99,7 +101,7 @@ export function createRoadTexture(highland = false, canyon = false, coast = fals
   const coarse = Float32Array.from({length: 128 * 128}, () => 31 * (random() - .5));
   const bands = Float32Array.from({length: size}, () => 10 * (random() - .5));
   const tar = Float32Array.from({length: 32 * 16}, () => 21 * (random() - .5));
-  if(coast){
+  if(highRoad){
     // Fixed-size tables and integer noise avoid millions of floating-point
     // remainders while baking the high-resolution surface at course load.
     let seed=631;
@@ -150,7 +152,7 @@ export function createRoadTexture(highland = false, canyon = false, coast = fals
     }
   }
   ctx.putImageData(pixels, 0, 0);
-  if(coast){
+  if(highRoad){
     ctx.scale(scale,scale);
     // Staggered sealing strips, splinter cracks and patches of polished tar.
     // Keep the strongest contrast on the apron, away from the braking line.
@@ -484,7 +486,7 @@ function paintStartLine(): THREE.CanvasTexture {
   }
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  tex.anisotropy = 8;
+  tex.anisotropy = Math.min(8, activeQuality().anisotropy);
   return tex;
 }
 

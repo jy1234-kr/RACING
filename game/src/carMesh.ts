@@ -5,6 +5,7 @@ import type { Rollover } from './physics';
 import { BodyDamage } from './bodyDamage';
 import * as THREE from 'three';
 import { paintCar, panels as p, tyreMap, type Chart } from './carPaint';
+import { activeQuality } from './quality';
 import type { SpeedwayTrack } from './track';
 
 export interface CarLivery {
@@ -760,6 +761,9 @@ export function batchRivals(group:THREE.Group, cars:ReadonlyArray<{
     camera.updateMatrixWorld();
     view.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     for(const mesh of batches)mesh.count=0;
+    const q = activeQuality();
+    const lodNear = q.carLodNear, lodFar = q.carLodFar;
+    const lodNear2 = lodNear * lodNear, lodFar2 = lodFar * lodFar;
     for(const car of cars) {
       const v=car.visual;
       const d2=v.root.position.distanceToSquared(camera.position);
@@ -768,8 +772,8 @@ export function batchRivals(group:THREE.Group, cars:ReadonlyArray<{
       const casts=daylight.covers(v.root.position,sphere.radius);
       v.root.visible=inView || casts;
       if(!v.root.visible)continue;
-      const threshold=v.shellMesh.geometry===shared.distant?90:105;
-      v.shellMesh.geometry=d2>threshold*threshold?shared.distant:shared.rival.body;
+      const threshold2=v.shellMesh.geometry===shared.distant?lodNear2:lodFar2;
+      v.shellMesh.geometry=d2>threshold2?shared.distant:shared.rival.body;
       v.setWheelTravel(car.totalDistance,car.speed,track.tunnelShade(car.s),track,car.lateral);
       v.bodyGroup.updateWorldMatrix(true,false);
       if(inView && v.contact.visible){
@@ -780,7 +784,7 @@ export function batchRivals(group:THREE.Group, cars:ReadonlyArray<{
         lamps.setColorAt(lamps.count,v.brakeLights.color);
         lamps.setMatrixAt(lamps.count++,v.bodyGroup.matrixWorld);
       }
-      const far=!casts && d2>90*90;
+      const far=!casts && d2>lodNear2;
       // At low speed the legible sidewalls use the original unblurred material.
       for(const wheel of v.wheels){
         wheel.visible=car.speed<=22;

@@ -17,6 +17,7 @@ import { layout, switchLayout, keyLabel } from './keyboard';
 import {brakeBloom} from './bloom';
 import { Commentary } from './commentary';
 import { RenderBudget } from './renderBudget';
+import { activeQuality, activeQualityChoice, formatQualityLabel, setQualityChoice, type QualityChoice } from './quality';
 import { Daylight } from './daylight';
 import { RaceHaptics } from './haptics';
 import { FinishSequence } from './finish';
@@ -204,19 +205,22 @@ class RollingStartGame {
     () => this.switchUnits(),
     () => this.showControls(),
     kind => this.audio.menuChime(kind),
-    () => this.returnToTitle(true),circuits,()=>this.ghostOn,()=>this.toggleGhost()
+    () => this.returnToTitle(true),circuits,()=>this.ghostOn,()=>this.toggleGhost(),
+    () => formatQualityLabel(activeQualityChoice()),
+    dir => this.cycleQuality(dir)
   );
   private meter?:FrameMeter;
+  private quality = activeQuality();
   private readonly budget = new RenderBudget();
   private bufferWidth = 0;
   private bufferHeight = 0;
   private bufferDpr = 0;
-  private resizeBuffer() {
+  private resizeBuffer(force = false) {
     // Mobile browser chrome can change the canvas independently of innerHeight.
     const {width:w, height:h} = this.renderer.domElement.getBoundingClientRect();
     const dpr = window.devicePixelRatio;
     if (!w || !h) return false;
-    if (w === this.bufferWidth && h === this.bufferHeight && dpr === this.bufferDpr) return false;
+    if (!force && w === this.bufferWidth && h === this.bufferHeight && dpr === this.bufferDpr) return false;
     this.bufferWidth = w;
     this.bufferHeight = h;
     this.bufferDpr = dpr;
@@ -224,6 +228,23 @@ class RollingStartGame {
     this.camera.updateProjectionMatrix();
     this.renderer.setDrawingBufferSize(w,h,this.budget.resize(w,h,dpr,this.touch.enabled));
     return true;
+  }
+  private cycleQuality(dir: number) {
+    const order: QualityChoice[] = ['auto', 'lite', 'balanced', 'high'];
+    const idx = order.indexOf(activeQualityChoice());
+    const next = order[(idx + dir + order.length) % order.length];
+    this.quality = setQualityChoice(next);
+    this.budget.configure(this.quality.pixelCap, this.quality.maxDpr, this.quality.minScale);
+    this.camera.far = this.quality.cameraFar;
+    this.camera.updateProjectionMatrix();
+    const fog = this.scene.fog as THREE.Fog;
+    fog.near = this.quality.fogNear;
+    fog.far = this.quality.fogFar;
+    this.daylight.setQuality(this.quality.shadows, this.scene);
+    this.resizeBuffer(true);
+    // Re-render paused frame immediately so shadow/resolution changes show right away.
+    if (this.pause.open) this.renderer.render(this.scene, this.camera);
+    this.audio.menuChime('move');
   }
   private lastFrameTime = 0;
 
@@ -292,16 +313,22 @@ class RollingStartGame {
   }
   constructor() {
     const canvas = document.getElementById('game-canvas') as HTMLCanvasElement;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    const q = this.quality;
+    this.budget.configure(q.pixelCap, q.maxDpr, q.minScale);
+    this.renderer = new THREE.WebGLRenderer({
+      canvas,
+      antialias: q.antialias,
+      powerPreference: q.preset === 'high' ? 'high-performance' : 'default',
+    });
     if(new URLSearchParams(location.search).get('perf')==='1')this.meter=new FrameMeter(this.renderer);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
 
     this.scene = new THREE.Scene();
     this.glow = brakeBloom(this.scene);
     this.scene.background = new THREE.Color(0x1b7eff);
-    this.scene.fog = new THREE.Fog(0xb6ddf9, 200, 1100);
+    this.scene.fog = new THREE.Fog(0xb6ddf9, q.fogNear, q.fogFar);
 
-    this.camera = new THREE.PerspectiveCamera(64, 1, 0.3, 1800);
+    this.camera = new THREE.PerspectiveCamera(64, 1, 0.3, q.cameraFar);
 
     // World objects
     const first = circuits.find(c => c.id === document.documentElement.dataset.circuit) ?? bluewater;
@@ -312,7 +339,7 @@ class RollingStartGame {
     this.scene.add(this.playerVisual.root);
     this.scene.add(this.aiPack.group);
     this.scene.add(this.particles.group);
-    this.daylight = new Daylight(this.renderer, this.scene, this.track.group, [this.playerVisual.root, this.aiPack.group]);
+    this.daylight = new Daylight(this.renderer, this.scene, this.track.group, [this.playerVisual.root, this.aiPack.group], q.shadows);
     this.mp = new MultiplayerManager({
       circuits,
       scene: this.scene,
@@ -501,9 +528,11 @@ class RollingStartGame {
     }
     this.tracks.delete(next.id);
     this.tracks.set(next.id,track);
-    if(this.tracks.size>2){
+    const maxCache = this.ending.open ? 2 : this.quality.trackCacheSize;
+    while(this.tracks.size>maxCache){
       // During credits the finished circuit stays pinned for instant Skip and Retry.
-      const oldest=[...this.tracks.values()].find(t=>t!==track&&t!==this.track)!;
+      const oldest=[...this.tracks.values()].find(t=>t!==track&&t!==this.track);
+      if(!oldest)break;
       this.tracks.delete(oldest.course.id);
       disposeTrack(oldest.group,[this.scene,track.group]);
     }
@@ -1651,9 +1680,9 @@ class RollingStartGame {
       this.step(dt);
       this.accumulator -= dt;
     }
-    if (!document.hidden) {
+    if (!document.hidden && this.bufferWidth && this.bufferHeight) {
       const ratio = this.budget.sample(elapsed);
-      if (ratio) this.renderer.setPixelRatio(ratio);
+      if (ratio) this.renderer.setDrawingBufferSize(this.bufferWidth, this.bufferHeight, ratio);
     }
     if(this.meter){
       const info=this.renderer.info;

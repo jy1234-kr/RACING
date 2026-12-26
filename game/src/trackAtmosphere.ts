@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { activeQuality } from './quality';
 import type { SpeedwayTrack, TrackSample } from './track';
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -26,7 +27,7 @@ export function frameAt(sample: TrackSample, lateral = 0, tilted = false) {
  */
 export function buildClearanceIndex(track: SpeedwayTrack) {
   const pts: Array<{ x: number; z: number; y: number }> = [];
-  const step = Math.max(1, Math.floor(track.samples.length / 260));
+  const step = Math.max(1, Math.floor(track.samples.length / 160));
   for (let i = 0; i < track.samples.length; i += step) {
     const p = track.samples[i].pos;
     pts.push({ x: p.x, z: p.z, y: p.y });
@@ -85,7 +86,7 @@ export function buildSurroundingTerrain(
   palette: TerrainPalette
 ) {
   const size = index.span + 1550;
-  const segs = 104;
+  const segs = activeQuality().terrainSegs;
   const geo = new THREE.PlaneGeometry(size, size, segs, segs);
   geo.rotateX(-Math.PI / 2);
 
